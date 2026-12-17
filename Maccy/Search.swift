@@ -36,7 +36,37 @@ class Search {
   private let fuse = Fuse(threshold: 0.7) // threshold found by trial-and-error
   private let fuzzySearchLimit = 5_000
 
+  // A query that starts with "image:" or "file:" lists only items of that kind,
+  // then searches the rest of the query within them.
+  enum KindFilter: String, CaseIterable {
+    case image
+    case file
+
+    func matches(_ item: Searchable) -> Bool {
+      switch self {
+      case .image:
+        return item.item.hasImage || item.item.hasImageFile
+      case .file:
+        return !item.item.fileURLs.isEmpty
+      }
+    }
+
+    static func parse(_ string: String) -> (KindFilter?, String) {
+      for filter in allCases {
+        let prefix = "\(filter.rawValue):"
+        if string.range(of: prefix, options: [.anchored, .caseInsensitive]) != nil {
+          let rest = string.dropFirst(prefix.count).drop { $0 == " " }
+          return (filter, String(rest))
+        }
+      }
+      return (nil, string)
+    }
+  }
+
   func search(string: String, within: [Searchable]) -> [SearchResult] {
+    let (filter, string) = KindFilter.parse(string)
+    let within = filter.map { filter in within.filter(filter.matches) } ?? within
+
     guard !string.isEmpty else {
       return within.map { SearchResult(object: $0) }
     }

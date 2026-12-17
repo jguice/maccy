@@ -3,6 +3,7 @@ import ImageIO
 import Defaults
 import Sauce
 import SwiftData
+import UniformTypeIdentifiers
 import Vision
 
 @Model
@@ -173,6 +174,24 @@ class HistoryItem {
     }
 
     return NSAttributedString(html: data, documentAttributes: nil)
+  }
+
+  enum Kind {
+    case text
+    case image
+    case file
+  }
+
+  var kind: Kind {
+    if hasImage {
+      return .image
+    }
+    return fileURLs.isEmpty ? .text : .file
+  }
+
+  // Copied files whose name ends in an image extension, such as a screenshot file.
+  var hasImageFile: Bool {
+    fileURLs.contains { UTType(filenameExtension: $0.pathExtension)?.conforms(to: .image) == true }
   }
 
   // Checks content types only, without reading image bytes.

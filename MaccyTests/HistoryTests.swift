@@ -11,6 +11,8 @@ extension SharedStateTests {
     let savedSortBy = Defaults[.sortBy]
     let savedPinOrder = Defaults[.pinOrder]
     let savedPinTo = Defaults[.pinTo]
+    let savedTextRetention = Defaults[.textRetention]
+    let savedImageRetention = Defaults[.imageRetention]
     let history = History.shared
 
     init() {
@@ -26,6 +28,36 @@ extension SharedStateTests {
       Defaults[.sortBy] = savedSortBy
       Defaults[.pinOrder] = savedPinOrder
       Defaults[.pinTo] = savedPinTo
+      Defaults[.textRetention] = savedTextRetention
+      Defaults[.imageRetention] = savedImageRetention
+    }
+
+    @Test("Removing expired items by kind")
+    func removingExpiredItems() {
+      Defaults[.textRetention] = .week
+      Defaults[.imageRetention] = .day
+      let now = Date.now
+      let day: TimeInterval = 24 * 60 * 60
+
+      let oldText = history.add(historyItem("old text"))
+      let newText = history.add(historyItem("new text"))
+      let image = HistoryItem()
+      Storage.shared.context.insert(image)
+      image.contents = [HistoryItemContent(type: NSPasteboard.PasteboardType.png.rawValue, value: Data([0x89]))]
+      image.title = "image"
+      let oldImage = history.add(image)
+
+      oldText.item.lastCopiedAt = now.addingTimeInterval(-8 * day)
+      newText.item.lastCopiedAt = now.addingTimeInterval(-2 * day)
+      oldImage.item.lastCopiedAt = now.addingTimeInterval(-2 * day)
+
+      history.removeExpiredItems(now: now)
+      #expect(history.items.toArray() == [newText])
+
+      Defaults[.textRetention] = .forever
+      newText.item.lastCopiedAt = now.addingTimeInterval(-400 * day)
+      history.removeExpiredItems(now: now)
+      #expect(history.items.toArray() == [newText])
     }
 
     @Test("Default is empty")

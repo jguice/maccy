@@ -58,6 +58,9 @@ struct StorageSettingsPane: View {
 
   @Default(.size) private var size
   @Default(.sortBy) private var sortBy
+  @Default(.textRetention) private var textRetention
+  @Default(.imageRetention) private var imageRetention
+  @Default(.fileRetention) private var fileRetention
 
   @State private var viewModel = ViewModel()
   @State private var storageSize = Storage.shared.size
@@ -65,7 +68,7 @@ struct StorageSettingsPane: View {
   private let sizeFormatter: NumberFormatter = {
     let formatter = NumberFormatter()
     formatter.minimum = 1
-    formatter.maximum = 999
+    formatter.maximum = 99_999
     return formatter
   }()
 
@@ -98,7 +101,7 @@ struct StorageSettingsPane: View {
             .frame(width: 80)
             .help(Text("SizeTooltip", tableName: "StorageSettings"))
             .accessibilityLabel(Text("Size", tableName: "StorageSettings"))
-          Stepper("", value: $size, in: 1...999)
+          Stepper("", value: $size, in: 1...99_999)
             .labelsHidden()
             .accessibilityLabel(Text("Size", tableName: "StorageSettings"))
           Text(storageSize)
@@ -109,6 +112,15 @@ struct StorageSettingsPane: View {
               storageSize = Storage.shared.size
             }
         }
+      }
+
+      Settings.Section(label: { Text("Keep", tableName: "StorageSettings") }) {
+        retentionPicker("Text", selection: $textRetention)
+        retentionPicker("Images", selection: $imageRetention)
+        retentionPicker("Files", selection: $fileRetention)
+        Text("KeepDescription", tableName: "StorageSettings")
+          .controlSize(.small)
+          .foregroundStyle(.gray)
       }
 
       Settings.Section(label: { Text("SortBy", tableName: "StorageSettings") }) {
@@ -123,6 +135,19 @@ struct StorageSettingsPane: View {
         .accessibilityLabel(Text("SortBy", tableName: "StorageSettings"))
       }
     }
+  }
+}
+
+extension StorageSettingsPane {
+  private func retentionPicker(_ label: LocalizedStringKey, selection: Binding<Retention>) -> some View {
+    Picker(selection: selection) {
+      ForEach(Retention.allCases) { retention in
+        Text(retention.description)
+      }
+    } label: {
+      Text(label, tableName: "StorageSettings")
+    }
+    .frame(width: 220, alignment: .leading)
   }
 }
 

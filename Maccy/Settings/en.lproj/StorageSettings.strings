@@ -12,3 +12,11 @@
 "FirstCopiedAt" = "Time of first copy";
 "NumberOfCopies" = "Number of copies";
 "SortByTooltip" = "Default: Time of last copy.";
+"Keep" = "Keep:";
+"KeepDescription" = "How long unpinned items stay after their last copy. The size limit still applies.";
+"RetentionDay" = "1 day";
+"RetentionWeek" = "1 week";
+"RetentionMonth" = "1 month";
+"RetentionThreeMonths" = "3 months";
+"RetentionSixMonths" = "6 months";
+"RetentionForever" = "Until size limit";

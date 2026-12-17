@@ -225,6 +225,44 @@ extension SharedStateTests {
       #expect(search("m") == [])
     }
 
+    @Test("Kind filters")
+    func kindFilters() {
+      Defaults[.searchMode] = Search.Mode.exact
+      let text = HistoryItemDecorator(Self.historyItemWithTitle("an image of foo"))
+      let image = HistoryItemDecorator(Self.historyItem(type: .png, value: Data([0x89]), title: "foo chart"))
+      let imageFile = HistoryItemDecorator(Self.historyItem(
+        type: .fileURL,
+        value: URL(fileURLWithPath: "/tmp/photo.png").dataRepresentation,
+        title: "file:///tmp/photo.png"
+      ))
+      let textFile = HistoryItemDecorator(Self.historyItem(
+        type: .fileURL,
+        value: URL(fileURLWithPath: "/tmp/notes.txt").dataRepresentation,
+        title: "file:///tmp/notes.txt"
+      ))
+      let within = [text, image, imageFile, textFile]
+
+      func objects(_ query: String) -> [HistoryItemDecorator] {
+        Search().search(string: query, within: within).map(\.object)
+      }
+
+      #expect(objects("image:") == [image, imageFile])
+      #expect(objects("Image:") == [image, imageFile])
+      #expect(objects("image: chart") == [image])
+      #expect(objects("image:photo") == [imageFile])
+      #expect(objects("file:") == [imageFile, textFile])
+      #expect(objects("file: notes") == [textFile])
+      #expect(objects("image") == [text])
+    }
+
+    private static func historyItem(type: NSPasteboard.PasteboardType, value: Data, title: String) -> HistoryItem {
+      let item = HistoryItem()
+      Storage.shared.context.insert(item)
+      item.contents = [HistoryItemContent(type: type.rawValue, value: value)]
+      item.title = title
+      return item
+    }
+
     private func search(_ string: String) -> [Search.SearchResult] {
       return Search().search(string: string, within: items)
     }

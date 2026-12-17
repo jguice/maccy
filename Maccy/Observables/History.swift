@@ -133,12 +133,52 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
     filteredUnpinnedItems = allUnpinnedItems
 
     limitHistorySize(to: Defaults[.size])
+    removeExpiredItems()
 
     updateShortcuts()
     // Ensure that panel size is proper *after* loading all items.
     Task {
       AppState.shared.popup.needsResize = true
     }
+  }
+
+  // Removes unpinned items older than the retention set for their kind
+  // (text, image, or file), counted from their last copy.
+  @MainActor
+  func removeExpiredItems(now: Date = .now) {
+    let durations: [HistoryItem.Kind: TimeInterval] = [
+      .text: Defaults[.textRetention].duration,
+      .image: Defaults[.imageRetention].duration,
+      .file: Defaults[.fileRetention].duration
+    ].compactMapValues { $0 }
+    guard let shortest = durations.values.min() else {
+      return
+    }
+
+    let expired = allUnpinnedItems.filter { decorator in
+      let item = decorator.item
+      // Items newer than the shortest retention can't be expired; skip the kind check.
+      guard item.lastCopiedAt < now.addingTimeInterval(-shortest),
+            let duration = durations[item.kind] else {
+        return false
+      }
+      return item.lastCopiedAt < now.addingTimeInterval(-duration)
+    }
+    guard !expired.isEmpty else {
+      return
+    }
+
+    let expiredIDs = Set(expired.map(\.id))
+    expired.forEach { decorator in
+      cleanup(decorator)
+      deleteFromStorage(decorator.item)
+    }
+    withLogging("Removing \(expired.count) expired history items") {
+      Storage.shared.context.processPendingChanges()
+      try? Storage.shared.context.save()
+    }
+    allUnpinnedItems.removeAll { expiredIDs.contains($0.id) }
+    filteredUnpinnedItems.removeAll { expiredIDs.contains($0.id) }
   }
 
   @MainActor
@@ -196,6 +236,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
     // Remove exceeding items. Do this after the item is added to avoid removing something
     // if a duplicate was found as then the size already stayed the same.
     limitHistorySize(to: item.pin == nil ? Defaults[.size] - 1 : Defaults[.size])
+    removeExpiredItems()
 
     sessionLog[Clipboard.shared.changeCount] = item
 
