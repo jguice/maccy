@@ -9,14 +9,21 @@ class Storage {
   var container: ModelContainer
   var context: ModelContext { container.mainContext }
   var size: String {
-    guard let size = try? url.resourceValues(forKeys: [.fileSizeKey]).allValues.first?.value as? Int64, size > 1 else {
+    guard let storeSize = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize, storeSize > 1 else {
       return ""
     }
 
-    return ByteCountFormatter().string(fromByteCount: size)
+    // Large values live in the external data folder next to the store.
+    let externalFiles = FileManager.default.enumerator(at: externalDataURL, includingPropertiesForKeys: [.fileSizeKey])
+    let externalSize = (externalFiles?.allObjects as? [URL] ?? [])
+      .compactMap { try? $0.resourceValues(forKeys: [.fileSizeKey]).fileSize }
+      .reduce(0, +)
+
+    return ByteCountFormatter().string(fromByteCount: Int64(storeSize + externalSize))
   }
 
   private let url = URL.applicationSupportDirectory.appending(path: "Maccy/Storage.sqlite")
+  private let externalDataURL = URL.applicationSupportDirectory.appending(path: "Maccy/.Storage_SUPPORT/_EXTERNAL_DATA")
 
   init() {
     var config = ModelConfiguration(url: url)
@@ -51,6 +58,36 @@ class Storage {
     try context.save()
 
     return count
+  }
+
+  // Images saved before `HistoryItemContent.value` used external storage stay
+  // inside the store and still load with their row. Replacing each one with a
+  // copy writes it to an external file. Runs in batches on short-lived
+  // contexts so the bytes don't stay in memory.
+  func moveImagesToExternalStorage() throws -> Int {
+    let imageTypes = StorageType.images.types.map(\.rawValue)
+    let descriptor = FetchDescriptor<HistoryItemContent>(predicate: #Predicate { imageTypes.contains($0.type) })
+    let ids = try ModelContext(container).fetchIdentifiers(descriptor)
+
+    for start in stride(from: 0, to: ids.count, by: 50) {
+      let batch = Array(ids[start..<min(start + 50, ids.count)])
+      try autoreleasepool {
+        let context = ModelContext(container)
+        let contents = try context.fetch(
+          FetchDescriptor<HistoryItemContent>(predicate: #Predicate { batch.contains($0.persistentModelID) })
+        )
+        for content in contents {
+          guard let item = content.item else { continue }
+          let copy = HistoryItemContent(type: content.type, value: content.value)
+          context.insert(copy)
+          copy.item = item
+          context.delete(content)
+        }
+        try context.save()
+      }
+    }
+
+    return ids.count
   }
 
   func removeUnpersistableContents() throws -> Int {

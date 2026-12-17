@@ -99,7 +99,7 @@ class HistoryItem {
         !Self.transientTypes.contains(content.type)
       }
       .allSatisfy { content in
-        contents.contains(where: { $0.type == content.type && $0.value == content.value })
+        contents.contains(where: { $0.type == content.type && $0.readValue() == content.readValue() })
       }
   }
 
@@ -173,6 +173,11 @@ class HistoryItem {
     }
 
     return NSAttributedString(html: data, documentAttributes: nil)
+  }
+
+  // Checks content types only, without reading image bytes.
+  var hasImage: Bool {
+    contents.contains { Self.imageTypes.contains(NSPasteboard.PasteboardType($0.type)) } || universalClipboardImage
   }
 
   var imageData: Data? {
@@ -253,13 +258,13 @@ class HistoryItem {
       return types.contains(NSPasteboard.PasteboardType(content.type))
     })
 
-    return content?.value
+    return content?.readValue()
   }
 
   private func allContentData(_ types: [NSPasteboard.PasteboardType]) -> [Data] {
     return contents
       .filter { types.contains(NSPasteboard.PasteboardType($0.type)) }
-      .compactMap { $0.value }
+      .compactMap { $0.readValue() }
   }
 
   nonisolated private static let textRecognitionQueue = DispatchQueue(
