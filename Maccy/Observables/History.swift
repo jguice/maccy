@@ -341,6 +341,12 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
   }
 
   @MainActor
+  func releasePreviewImages() {
+    allPinnedItems.forEach { $0.releasePreviewImage() }
+    allUnpinnedItems.forEach { $0.releasePreviewImage() }
+  }
+
+  @MainActor
   private func cleanup(_ item: HistoryItemDecorator) {
     item.cleanupImages()
   }

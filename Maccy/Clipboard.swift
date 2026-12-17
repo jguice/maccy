@@ -210,6 +210,12 @@ class Clipboard {
         .subtracting(disabledTypes)
         .filter(isPersistable)
 
+      // Screenshot tools put the same image on the pasteboard as PNG and as
+      // uncompressed TIFF, which can be 10x larger. Keep only the PNG.
+      if types.contains(.png) {
+        types.remove(.tiff)
+      }
+
       // Avoid reading Microsoft Word links from bookmarks and cross-references.
       // https://github.com/p0deje/Maccy/issues/613
       // https://github.com/p0deje/Maccy/issues/770

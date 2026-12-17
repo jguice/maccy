@@ -1,4 +1,5 @@
 import AppKit
+import ImageIO
 import Defaults
 import Sauce
 import SwiftData
@@ -84,7 +85,7 @@ class HistoryItem {
   @Relationship(deleteRule: .cascade, inverse: \HistoryItemContent.item)
   var contents: [HistoryItemContent] = []
 
-  @Transient private var cachedDecodedImage: NSImage?
+  @Transient private var cachedImagePixelSize: NSSize??
 
   init(contents: [HistoryItemContent] = []) {
     self.firstCopiedAt = firstCopiedAt
@@ -184,16 +185,33 @@ class HistoryItem {
     return data
   }
 
+  // Decodes the full image on every call. Callers keep only resized copies,
+  // so full-size bitmaps don't stay in memory for every item in history.
   var image: NSImage? {
-    if let img = cachedDecodedImage {
-      return img
-    }
     guard let data = imageData else {
       return nil
     }
 
-    cachedDecodedImage = NSImage(data: data)
-    return cachedDecodedImage
+    return NSImage(data: data)
+  }
+
+  // Pixel dimensions read from the image header, without decoding the image.
+  // Nil when the item has no readable image.
+  var imagePixelSize: NSSize? {
+    if let cached = cachedImagePixelSize {
+      return cached
+    }
+
+    var size: NSSize?
+    if let data = imageData,
+       let source = CGImageSourceCreateWithData(data as CFData, nil),
+       let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+       let width = properties[kCGImagePropertyPixelWidth] as? Int,
+       let height = properties[kCGImagePropertyPixelHeight] as? Int {
+      size = NSSize(width: width, height: height)
+    }
+    cachedImagePixelSize = .some(size)
+    return size
   }
 
   var rtfData: Data? { contentData([.rtf]) }
@@ -203,11 +221,6 @@ class HistoryItem {
     }
 
     return NSAttributedString(rtf: data, documentAttributes: nil)
-  }
-
-  func clearDecodedImageCache() {
-    cachedDecodedImage?.recache()
-    cachedDecodedImage = nil
   }
 
   var text: String? {
